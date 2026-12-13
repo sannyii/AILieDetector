@@ -5,16 +5,17 @@ cd "$(dirname "$0")"
 PORT="${PORT:-8765}"
 HOST="${HOST:-127.0.0.1}"
 
-# 1. Auto-create virtual environment if missing
-if [ ! -d ".venv" ]; then
-  echo "🔧 Creating Python virtual environment..."
+# 1. Auto-create or self-heal virtual environment (relocation-safe)
+if [ ! -x ".venv/bin/python" ] || ! .venv/bin/python -c "import uvicorn, fastapi, google.genai" >/dev/null 2>&1; then
+  echo "🔧 Initializing Python virtual environment..."
+  rm -rf .venv
   if command -v uv >/dev/null 2>&1; then
-    uv venv .venv
+    uv venv --python 3.12 .venv
     uv pip install --python .venv/bin/python -r requirements.txt
   else
     python3 -m venv .venv
-    .venv/bin/pip install --upgrade pip
-    .venv/bin/pip install -r requirements.txt
+    .venv/bin/python -m pip install --upgrade pip
+    .venv/bin/python -m pip install -r requirements.txt
   fi
 fi
 
@@ -28,4 +29,4 @@ if [ ! -f ".env" ] && [ -f ".env.example" ]; then
 fi
 
 echo "🚀 Scrubber AI is running at http://${HOST}:${PORT}"
-exec .venv/bin/uvicorn backend.main:app --host "${HOST}" --port "${PORT}"
+exec .venv/bin/python -m uvicorn backend.main:app --host "${HOST}" --port "${PORT}"
