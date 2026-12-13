@@ -1,0 +1,35 @@
+# Python & Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Secrets & Local Environment Config
+.env
+.env.local
+.env.*.local
+
+# User-Uploaded Runtime Video Jobs & Large Downloaded Hearing Clips
+data/
+clips/**/*.mp4
+clips/**/*.ts
+clips/**/*.webm
+clips/**/*.mov
+clips/**/*.mkv
+clips/**/*.part*
+clips/**/*.ytdl
+clips/**/_meta/
+clips/**/manifest.json
+
+# Locally Vendored Third-Party WASM / Model Binaries (auto-fetched by scripts/setup_mediapipe.sh)
+static/vendor/mediapipe/
+
+# macOS / Editor Artifacts
+.DS_Store
+.idea/
+.vscode/
+*.log

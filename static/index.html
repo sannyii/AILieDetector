@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scrubber AI — Multimodal Video Polygraph & Micro-Expression Analyzer</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Global Drag & Drop Overlay -->
+  <div id="dropOverlay" class="drop-overlay hidden">
+    <div class="drop-box">
+      <div class="drop-icon">🎬</div>
+      <div class="drop-title" data-i18n="dropTitle">Drop Video to Run AI Lie Detection</div>
+      <div class="drop-sub" data-i18n="dropSub">Splits vocal pitch (Hz), pauses & verbal slips while tracking brow, eye & lip micro-expressions</div>
+    </div>
+  </div>
+
+  <!-- Top Broadcast Header -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-logo" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </span>
+        <span class="brand-name">Scrubber</span>
+      </div>
+      <span class="topbar-divider"></span>
+      <h1 id="caseTitle" class="case-title" data-i18n="waitingVideo">Waiting for video upload or case selection...</h1>
+      <button id="verdictBadgeBtn" class="verdict-pill hidden" data-i18n-title="verdictBtnTip" title="Click to open full Forensic Credibility Report">
+        <span class="verdict-dot"></span>
+        <span id="verdictPillText">--</span>
+      </button>
+    </div>
+
+    <div class="topbar-right">
+      <button id="openUploadBtn" class="btn btn-primary">
+        <span data-i18n="btnUpload">＋ Upload Video</span>
+      </button>
+      <button id="openWebcamBtn" class="btn btn-ghost" data-i18n-title="btnWebcamTip" title="Record a live answer via webcam & mic for polygraph analysis">
+        <span data-i18n="btnWebcam">🎥 Record Live</span>
+      </button>
+      <button id="openCasesBtn" class="btn btn-ghost" data-i18n-title="btnCasesTip" title="Browse analyzed forensic cases">
+        <span data-i18n="btnCases">📂 Cases</span>
+        <span id="casesCountBadge" class="mini-count">0</span>
+      </button>
+      <button id="openReportBtn" class="btn btn-ghost" data-i18n-title="btnReportTip" title="Open full forensic report, slip cards & AI cross-examination">
+        <span data-i18n="btnReport">📋 Report</span>
+      </button>
+
+      <span class="topbar-divider"></span>
+
+      <button id="playSpeedPill" class="speed-pill speed-normal" data-i18n-title="playPauseTip" title="Play / Pause (Space)">
+        <span id="playSpeedIcon">▶</span>
+        <span id="playSpeedText">PLAY 1×</span>
+      </button>
+
+      <button id="autoRewindBtn" class="mode-pill active" data-i18n-title="autoRewindTip" title="Automatically rewinds and plays back every detected slip in 0.5× slow-motion">
+        <span id="autoRewindText">↺ Auto Slow-Mo: ON</span>
+      </button>
+
+      <button id="overlayModeBtn" class="mode-pill active" data-i18n-title="overlayModeTip" title="Cycle facial mesh & tracker overlay mode">
+        <span id="overlayModeText">AUDIO + FACE</span>
+      </button>
+
+      <button id="langToggleBtn" class="mode-pill active" title="Switch Language / 切换中英文">
+        <span id="langToggleText">🌐 中文</span>
+      </button>
+
+      <button id="openSettingsBtn" class="btn btn-ghost" data-i18n-title="settingsTip" title="Configure Gemini API Key & Model">
+        <span id="apiKeyDot" class="api-dot"></span>
+        <span id="providerStatusBadge">API Key</span>
+        <span>⚙</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workstation Grid -->
+  <main class="workstation">
+    <!-- Empty / Welcome State Overlay when no case loaded yet -->
+    <section id="welcomeScreen" class="welcome-screen">
+      <div class="welcome-card">
+        <div class="welcome-badge" data-i18n="welcomeBadge">MULTIMODAL FORENSIC POLYGRAPH · GEMINI 4 + MEDIAPIPE + 20HZ DSP</div>
+        <h2 data-i18n="welcomeTitle">Scrubber AI Video Lie Detector</h2>
+        <p id="welcomeDesc" class="welcome-desc">
+          Dissects any interview, hearing, or interrogation second by second: isolates <strong>vocal pitch (Hz)</strong>, <strong>answer delay (s)</strong>, <strong>self-corrections &amp; restarts</strong>, tracks 60FPS <strong>brows, pupils, eyelids &amp; lips</strong>, and auto-rewinds every slip in <strong>0.5× slow-motion</strong>.
+        </p>
+        <div class="welcome-actions">
+          <button id="welcomeUploadBtn" class="btn btn-primary btn-lg" data-i18n="welcomeUploadBtn">＋ Upload Video to Analyze</button>
+          <button id="welcomeWebcamBtn" class="btn btn-ghost btn-lg" data-i18n="welcomeWebcamBtn">🎥 Record Live via Webcam</button>
+        </div>
+        <div id="recentCasesWelcome" class="recent-cases-welcome hidden">
+          <div class="recent-heading" data-i18n="recentCasesHdr">Analyzed Forensic Cases (Click to Load)</div>
+          <div id="welcomeCasesList" class="welcome-cases-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Upper 3-Pane Broadcast Monitors -->
+    <section class="monitors-grid">
+      <!-- Pane 1: PROGRAM -->
+      <div class="panel monitor-program">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="status-square sq-emerald"></span>
+            <span data-i18n="paneProgram">PROGRAM</span>
+          </div>
+          <div id="faceDetectorStatus" class="panel-meta">478-pt Face Mesh</div>
+        </div>
+        <div class="video-stage" id="programStage">
+          <video id="programVideo" playsinline preload="auto" crossorigin="anonymous"></video>
+          <canvas id="programOverlay"></canvas>
+
+          <div id="speakerHudBadge" class="hud-speaker-badge hidden">
+            <span id="speakerHudName">SPEAKER</span>
+            <span id="speakerHudVerb" class="hud-speaking-tag" data-i18n="hudSpeaking">speaking</span>
+          </div>
+
+          <div id="programTimecode" class="hud-timecode">00:00.00</div>
+
+          <div id="rewindBanner" class="hud-rewind-banner hidden">
+            <span id="rewindBannerText" data-i18n="rewindBanner">↺ SLIP DETECTED · AUTO-REWIND 0.5× SLOW-MO</span>
+          </div>
+
+          <div id="karaokeSubtitle" class="hud-subtitle"></div>
+        </div>
+      </div>
+
+      <!-- Pane 2: FACE CAM 3.1x / 4.2x -->
+      <div class="panel monitor-facecam">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="status-square sq-amber"></span>
+            <span data-i18n="paneFaceCam">FACE CAM</span>
+            <span id="faceZoomLabel" class="zoom-readout">3.1×</span>
+          </div>
+          <div id="blendshapeMini" class="panel-meta">AU</div>
+        </div>
+        <div class="facecam-stage">
+          <canvas id="faceCamCanvas" width="540" height="440"></canvas>
+
+          <!-- Forensic Slip Callout Tag on Face Cam -->
+          <div id="faceSlipCallout" class="face-callout hidden">
+            <div id="faceCalloutTag" class="face-callout-tag">SELF-CORRECTION</div>
+            <div id="faceCalloutSub" class="face-callout-sub">"I make" then "no"</div>
+          </div>
+
+          <!-- Secondary Micro-Expression Pill (e.g. SMILE / BROW FLASH) -->
+          <div id="faceMicroPill" class="face-micro-pill hidden">BROWS UP, EYES WIDE</div>
+
+          <div id="faceSubjectBadge" class="face-subject-badge">
+            <span id="faceSubjectName">SUBJECT</span>
+            <span class="dim" data-i18n="onCamera">on camera</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pane 3: VOICE INSPECTOR -->
+      <div class="panel monitor-voice">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="status-square sq-violet"></span>
+            <span data-i18n="paneVoice">VOICE INSPECTOR</span>
+          </div>
+          <div id="voiceStateTag" class="panel-meta">20Hz DSP</div>
+        </div>
+
+        <div class="voice-body">
+          <div class="pitch-block">
+            <div id="pitchLabel" class="inspector-kicker">SUBJECT PITCH</div>
+            <div class="pitch-row">
+              <div id="pitchValue" class="pitch-main">listening</div>
+              <div id="pitchDelta" class="pitch-delta">baseline -- Hz</div>
+            </div>
+          </div>
+
+          <div class="vu-block">
+            <div class="vu-header">
+              <span class="inspector-kicker" data-i18n="lblLevel">LEVEL</span>
+              <span id="levelDbValue" class="mono-val">-60.0 dB</span>
+            </div>
+            <div class="vu-row">
+              <span class="vu-ch">L</span>
+              <div id="vuBarL" class="vu-segments"></div>
+            </div>
+            <div class="vu-row">
+              <span class="vu-ch">R</span>
+              <div id="vuBarR" class="vu-segments"></div>
+            </div>
+          </div>
+
+          <div class="metrics-table">
+            <div class="metric-row">
+              <span class="metric-label" data-i18n="lblSpeechRate">SPEECH RATE</span>
+              <span id="metricSpeechRate" class="metric-val">waiting</span>
+            </div>
+            <div class="metric-row">
+              <span class="metric-label" data-i18n="lblSelfCorrections">SELF-CORRECTIONS</span>
+              <span id="metricSelfCorrections" class="metric-val val-zero">0</span>
+            </div>
+            <div class="metric-row">
+              <span class="metric-label" data-i18n="lblRestarts">RESTARTS</span>
+              <span id="metricRestarts" class="metric-val val-zero">0</span>
+            </div>
+            <div class="metric-row">
+              <span class="metric-label" data-i18n="lblAnswerDelay">ANSWER DELAY</span>
+              <span id="metricAnswerDelay" class="metric-val val-amber">--</span>
+            </div>
+          </div>
+
+          <div class="stress-block">
+            <div class="stress-header">
+              <span class="inspector-kicker" data-i18n="lblStress">STRESS</span>
+              <span id="stressValue" class="stress-score">21</span>
+            </div>
+            <div id="stressSegments" class="stress-segments"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lower Multi-Track NLE Timeline -->
+    <section class="panel timeline-panel">
+      <div class="timeline-toolbar">
+        <div class="tl-left">
+          <span class="tl-kicker" data-i18n="tlHeader">TIMELINE</span>
+          <button id="tlPlayBtn" class="tl-ctrl-btn" data-i18n-title="playPauseTip" title="Play / Pause (Space)">▶</button>
+          <button id="tlStepBackBtn" class="tl-ctrl-btn" data-i18n-title="stepBackTip" title="Step back 0.1s (←)">◀ 0.1s</button>
+          <button id="tlStepFwdBtn" class="tl-ctrl-btn" data-i18n-title="stepFwdTip" title="Step forward 0.1s (→)">0.1s ▶</button>
+          <span id="tlTimeReadout" class="tl-timecode">00:00.00</span>
+          <span class="tl-source-tag" data-i18n="tlSource">source</span>
+        </div>
+
+        <div class="tl-center">
+          <button id="prevSlipBtn" class="btn-chip" data-i18n="btnPrevSlip">⏮ Prev Slip</button>
+          <span id="slipSummaryLabel" class="tl-slip-count">0 Slips</span>
+          <button id="nextSlipBtn" class="btn-chip" data-i18n="btnNextSlip">Next Slip ⏭</button>
+        </div>
+
+        <div class="tl-right">
+          <label class="zoom-ctrl">
+            <span data-i18n="tlZoom">ZOOM</span>
+            <input id="tlZoomSlider" type="range" min="1" max="5" step="0.25" value="1" />
+            <span id="tlZoomVal">1.0×</span>
+          </label>
+          <span id="tlDurationReadout" class="tl-edit-meta">total 00:00.00</span>
+        </div>
+      </div>
+
+      <div class="nle-container">
+        <!-- Fixed Left Track Headers -->
+        <div id="trackHeaders" class="track-headers">
+          <div class="th-cell th-ruler"><span data-i18n="thMarkers">MARKERS</span></div>
+          <div class="th-cell th-video"><span class="th-bar bar-emerald"></span><span data-i18n="thVideo">VIDEO</span></div>
+          <div id="speakerTrackHeaders"></div>
+          <div class="th-cell th-waveform"><span class="th-bar bar-violet"></span><span data-i18n="thWaveform">WAVEFORM</span></div>
+          <div class="th-cell th-spectrum"><span class="th-bar bar-coral"></span><span data-i18n="thSpectrum">SPECTRUM</span><small data-i18n="thPitchSub">+ pitch</small></div>
+          <div class="th-cell th-speed"><span class="th-bar bar-cyan"></span><span data-i18n="thEdit">EDIT</span><small data-i18n="thSpeedSub">speed</small></div>
+        </div>
+
+        <!-- Scrollable Right Timeline Tracks Viewport -->
+        <div id="timelineScroll" class="timeline-scroll">
+          <div id="timelineWorld" class="timeline-world">
+            <div id="rulerTrack" class="track-row track-ruler"></div>
+            <div id="videoFilmstripTrack" class="track-row track-video"></div>
+            <div id="speakerTracksContainer"></div>
+            <div class="track-row track-waveform">
+              <canvas id="waveformCanvas"></canvas>
+            </div>
+            <div class="track-row track-spectrum">
+              <canvas id="spectrumCanvas"></canvas>
+            </div>
+            <div id="speedTrack" class="track-row track-speed"></div>
+            <div id="playheadLine" class="playhead-line">
+              <div class="playhead-cap"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Forensic Report, Slip Cards & Cross-Examination Drawer -->
+  <aside id="reportDrawer" class="drawer hidden">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-kicker" data-i18n="drawerKicker">FORENSIC CREDIBILITY REPORT</div>
+        <h3 class="drawer-title" data-i18n="drawerTitle">Multimodal Polygraph &amp; Slip Breakdown</h3>
+      </div>
+      <button id="closeReportBtn" class="btn btn-icon">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="verdict-card">
+        <div class="verdict-scores">
+          <div class="score-box">
+            <div class="score-label" data-i18n="lblDeceptionScore">Deception Risk</div>
+            <div id="repDeceptionScore" class="score-num">--</div>
+          </div>
+          <div class="score-box">
+            <div class="score-label" data-i18n="lblCredibilityScore">Credibility</div>
+            <div id="repCredibilityScore" class="score-num score-cred">--</div>
+          </div>
+          <div class="score-box">
+            <div class="score-label" data-i18n="lblRiskTier">Risk Tier</div>
+            <div id="repRiskTier" class="risk-tier">--</div>
+          </div>
+        </div>
+        <h4 id="repHeadline" class="verdict-headline"></h4>
+        <p id="repSummary" class="verdict-summary"></p>
+        <div class="baseline-note">
+          <strong data-i18n="lblBaselinePrefix">Baseline Profile: </strong><span id="repBaseline"></span>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="section-hdr" data-i18n="hdrContradictions">Key Verbal &amp; Non-Verbal Contradictions</div>
+        <ul id="repContradictions" class="contradiction-list"></ul>
+      </div>
+
+      <div class="drawer-section">
+        <div class="section-hdr">
+          <span data-i18n="hdrSlipsTimeline">Second-by-Second Slips (Click for 0.5× Replay)</span>
+          <span id="repSlipCount" class="mini-count">0</span>
+        </div>
+        <div id="repSlipsList" class="slips-list"></div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="section-hdr" data-i18n="hdrFollowup">Suggested Follow-Ups &amp; AI Cross-Examination</div>
+        <div id="repFollowupChips" class="followup-chips"></div>
+        <div class="ask-box">
+          <input id="askInput" type="text" data-i18n-placeholder="askPlaceholder" placeholder="Ask the AI forensic expert about any timestamp or claim..." />
+          <button id="askSubmitBtn" class="btn btn-primary" data-i18n="btnAsk">Ask</button>
+        </div>
+        <div id="askAnswerBox" class="ask-answer hidden"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Upload & Analysis Progress Modal -->
+  <div id="uploadModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="uploadModalTitle">Upload Video for Multimodal AI Lie Detection</h3>
+        <button id="closeUploadModalBtn" class="btn btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="missingKeyBanner" class="api-missing-notice hidden">
+          <span data-i18n="missingKeyMsg">Gemini API Key is not configured yet.</span>
+          <button id="jumpToSettingsBtn" class="btn-inline-link" type="button" data-i18n="missingKeyAction">Configure API Key →</button>
+        </div>
+
+        <label id="fileDropZone" class="upload-dropzone">
+          <input id="videoFileInput" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,video/*" hidden />
+          <div class="dz-icon">🎞️</div>
+          <div id="dzFileName" class="dz-title" data-i18n="dzTitle">Click to choose a video file, or drag &amp; drop here</div>
+          <div class="dz-sub" data-i18n="dzSub">Supports MP4 / MOV / WebM / MKV (5s – 10m interviews, hearings, or statements)</div>
+        </label>
+
+        <div class="form-group">
+          <label for="contextHintInput" data-i18n="lblContextHint">Case Context / Focus Question (Optional)</label>
+          <input
+            id="contextHintInput"
+            type="text"
+            data-i18n-placeholder="contextHintPlaceholder"
+            placeholder="e.g., Check truthfulness regarding compensation, chip exports, or alibi..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="analyzeModelSelect" data-i18n="lblModelSelect">Multimodal Reasoning Model</label>
+          <select id="analyzeModelSelect"></select>
+        </div>
+
+        <div id="analysisProgressBox" class="progress-box hidden">
+          <div class="progress-top">
+            <span id="progressStageText">...</span>
+            <span id="progressPctText" class="mono-val">0%</span>
+          </div>
+          <div class="progress-bar-track">
+            <div id="progressBarFill" class="progress-bar-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div id="uploadErrorBox" class="error-banner hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="cancelUploadBtn" class="btn btn-ghost" data-i18n="btnCancel">Cancel</button>
+        <button id="startAnalyzeBtn" class="btn btn-primary" disabled data-i18n="btnStartAnalyze">Start Second-by-Second Analysis</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Webcam Recorder Modal -->
+  <div id="webcamModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="webcamModalTitle">🎥 Live Webcam Polygraph Recording</h3>
+        <button id="closeWebcamModalBtn" class="btn btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="webcam-preview-wrap">
+          <video id="webcamPreview" autoplay muted playsinline></video>
+          <div id="recTimerBadge" class="rec-badge hidden">● REC 00:00</div>
+        </div>
+        <div class="form-group">
+          <label for="webcamContextInput" data-i18n="lblWebcamContext">Interrogation Question / Context (Optional)</label>
+          <input id="webcamContextInput" type="text" data-i18n-placeholder="webcamContextPlaceholder" placeholder="e.g., Where were you at 9 PM last night? Or tell two truths and a lie" />
+        </div>
+        <div id="webcamErrorBox" class="error-banner hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="recToggleBtn" class="btn btn-danger" data-i18n="btnStartRec">● Start Recording</button>
+        <button id="useRecordingBtn" class="btn btn-primary" disabled data-i18n="btnSubmitRec">Analyze Recording</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cases Library Modal -->
+  <div id="casesModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="casesModalTitle">📂 Analyzed Forensic Cases</h3>
+        <button id="closeCasesModalBtn" class="btn btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="casesListContainer" class="cases-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- API Key & Model Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="settingsModalTitle">⚙ Gemini API Key &amp; Engine Settings</h3>
+        <button id="closeSettingsModalBtn" class="btn btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="apiKeyInput">
+            <span data-i18n="lblApiKey">Gemini API Key</span>
+            <span id="apiKeyStatusTag" class="key-status"></span>
+          </label>
+          <input id="apiKeyInput" type="password" data-i18n-placeholder="apiKeyPlaceholder" placeholder="Paste your Google AI Studio API Key (AIza...)" />
+          <div class="api-help-hint">
+            <span data-i18n="apiKeyHelpText">Get an API key from Google AI Studio:</span>
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey ↗</a>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="defaultModelSelect" data-i18n="lblDefaultModel">Default Multimodal Model</label>
+          <select id="defaultModelSelect"></select>
+        </div>
+        <div class="form-group">
+          <label for="proxyInput" data-i18n="lblProxy">HTTPS Proxy (Optional, leave blank for direct)</label>
+          <input id="proxyInput" type="text" data-i18n-placeholder="proxyPlaceholder" placeholder="e.g., http://127.0.0.1:7890" />
+        </div>
+        <div id="settingsMsg" class="settings-msg hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="saveSettingsBtn" class="btn btn-primary" data-i18n="btnSaveSettings">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
